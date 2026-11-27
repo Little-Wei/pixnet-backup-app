@@ -13,7 +13,7 @@ python -m pip install -e ".[dev]"
 ## 執行
 
 ```powershell
-pixnet-backup --start-url --output-dir exports --checkpoint progress.json
+pixnet-backup --start-url '你的部落格網址' --output-dir exports --checkpoint progress.json
 ```
 
 常用參數：
