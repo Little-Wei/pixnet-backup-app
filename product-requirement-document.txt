@@ -1,0 +1,127 @@
+v1.0
+
+痞客邦「電腦村莊」部落格爬蟲與 Movable Type 格式轉換工具
+
+1. 專案概述
+網站名稱：電腦村莊
+網址：https://william8510.pixnet.net/blog
+專案目的：自動化擷取目標部落格上的所有公開文章、分類與標籤，並將其結構化為標準的 Movable Type (MT) 匯出格式，以便無縫匯入至其他部落格平台（如 WordPress、Blogger、方格子等）。
+
+2. 需求說明
+2.1 文章列表遍歷與網址收集
+分頁遍歷：程式需能從部落格首頁自動偵測並翻頁，取得所有文章的獨立網址，格式為：https://william8510.pixnet.net/blog/posts/{id}。
+去重與過濾：排除置頂公告重複抓取，並過濾非文章頁面（如相簿、留言板、個人資訊頁），僅爬取文章頁面。
+2.2 單篇文章內容解析
+針對每一篇文章網址，程式需精確解析並擷取以下欄位資料：
+
+目標欄位
+MT 標籤名稱
+格式與處理規範
+範例值（依範本檔案）
+文章標題
+TITLE
+純文字，移除前後空白字元。
+【教學】如何阻擋YouTube廣告－使用AdBlock（2022 更新）
+
+
+作者帳號
+AUTHOR
+固定值。
+william8510
+
+
+發布時間
+DATE
+轉換為 MM/DD/YYYY hh:mm:ss AM/PM 格式（12 小時制）。
+03/19/2022 12:15:00 AM
+
+
+主要分類
+PRIMARY CATEGORY
+擷取文章的個人分類名稱。
+防毒擋廣告
+
+
+文章標籤
+TAGS
+擷取所有標籤，每個標籤以雙引號 "" 包覆，並以半形逗號 , 連接（無空格）。
+"瀏覽器擴充功能","阻擋廣告","adblock"
+
+
+發布狀態
+STATUS
+固定填入 publish。
+
+
+publish
+
+
+允許引用
+ALLOW PINGS
+預設固定填入 1。
+
+
+1
+
+
+換行轉換
+CONVERT BREAKS
+預設固定填入 0。
+
+
+0
+
+
+文章內文
+BODY
+擷取文章頁面 <div id="article-content-inner"> 內，從第一個 <p> 開始的 HTML 內容。保留內嵌樣式（inline style）、圖片 <img> 標籤（含 src, alt, title 屬性）與錨點 <a> 標籤。移除痞客邦系統自動插入的廣告 Script 或社交分享按鈕。
+
+
+<p style="text-align: center;">...</p>
+
+
+
+
+2.3 留言與版主回覆
+目前不擷取留言或版主回覆，匯出檔不產生留言相關欄位。
+
+3. 輸出格式規格 (Output Specification)
+3.1 檔案命名與編碼
+檔案名稱：blog-export-mt-william8510-{YYYYMMDDhhmmss}.txt（後綴為執行匯出當下的時間戳記）。
+文字編碼：UTF-8（無 BOM）。
+換行符號：支援標準 LF (\n) 或 CRLF (\r\n)。
+3.2 Movable Type (MT) 結構規範
+每篇文章與區塊需嚴格遵守分隔線數量（5 個減號 ----- 與 8 個減號 --------）的差異：
+
+欄位區塊分隔線：使用 5 個半形減號 (-----) 分隔 Metadata 與 BODY:。
+文章結束分隔線：每篇文章結束時，必須在最後一個 ----- 的下一行加上 8 個半形減號 (--------)，代表單篇文章結束。
+標準輸出結構範本：
+TITLE: {文章標題}
+AUTHOR: william8510
+DATE: {MM/DD/YYYY hh:mm:ss AM/PM}
+PRIMARY CATEGORY: {分類名稱}
+TAGS: "{標籤1}","{標籤2}"
+STATUS: publish
+ALLOW PINGS: 1
+CONVERT BREAKS: 0
+-----
+BODY:
+{文章 HTML 內容}
+
+-----
+--------
+
+4. 非功能性需求與異常處理 (Non-Functional Requirements)
+反爬蟲與速率限制 (Rate Limiting)：
+每次發送 HTTP 請求需配置合理的 User-Agent Header。
+每爬取一篇文章需設定隨機延遲（例如 1.5 ~ 3 秒），避免觸發痞客邦 (PIXNET) 的 WAF 防火牆封鎖 IP。
+錯誤重試與斷點續傳 (Retry & Checkpointing)：
+遇到網路逾時或 HTTP 5xx / 429 狀態碼時，需具備指數退避（Exponential Backoff）重試機制（最多重試 3 次）。
+紀錄已成功爬取的文章網址或 ID（例如存入本地端 progress.json），若程式中途崩潰或中斷，重新執行時可跳過已完成的文章。
+日誌紀錄 (Logging)：
+輸出執行日誌（包含：總文章數、目前進度、解析失敗的文章網址與錯誤原因），以便人工檢核。
+5. 技術規範
+開發語言 Python 3.15
+網路請求 httpx 或 curl_cffi支援連線池（Connection Pool）與非同步請求；若遇到 Cloudflare 或 WAF 阻擋，curl_cffi 可直接模擬瀏覽器 TLS 指紋繞過。
+HTML 解析 BeautifulSoup4 + lxml痞客邦的舊文章常有未閉合的 HTML 標籤，lxml 容錯率極高且解析速度快，也方便清理內文中的廣告 <script>。
+資料驗證 Pydantic用於定義文章與留言的資料結構（Data Schema），自動驗證欄位並處理時間格式轉換（轉為 MT 要求的 MM/DD/YYYY hh:mm:ss AM/PM）。
